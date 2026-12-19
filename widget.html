@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>해외주식 양도소득세 &amp; 손익통산 절세 계산기</title>
+<meta name="description" content="올해 실현 양도차익·양도손실과 현재 평가손실을 넣으면 해외주식 양도소득세(250만원 공제, 22%)와 손익통산 절세액, 세금 0원까지 필요한 추가 손절 금액을 바로 계산합니다.">
+<style>
+  :root {
+    --navy: #0f2942;
+    --navy2: #163a5f;
+    --teal: #0f766e;
+    --teal-bg: #ecfdf5;
+    --line: #d7e1ee;
+    --soft: #f4f7fb;
+    --ink: #1f2937;
+    --muted: #6b7280;
+    --red: #b91c1c;
+    --red-bg: #fef2f2;
+    --amber: #b45309;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; padding: 0; background: #ffffff; }
+  body {
+    font-family: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+    line-height: 1.45;
+  }
+  .ustw {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 14px 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: #fff;
+    overflow: hidden;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .ustw-head { padding: 2px 2px 0; }
+  .ustw-kicker {
+    margin: 0 0 3px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--teal);
+    letter-spacing: .02em;
+  }
+  .ustw-title {
+    margin: 0;
+    font-size: 19px;
+    line-height: 1.3;
+    font-weight: 800;
+    color: var(--navy);
+    letter-spacing: -.01em;
+  }
+  .ustw-sub {
+    margin: 5px 0 0;
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  /* 입력 */
+  .ustw-inputs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .ustw-field {
+    min-width: 0;
+    background: var(--soft);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 7px 10px 8px;
+  }
+  .ustw-field label {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted);
+    line-height: 1.3;
+    margin-bottom: 1px;
+  }
+  .ustw-input-wrap { display: flex; align-items: baseline; gap: 4px; min-width: 0; }
+  .ustw-input-wrap input {
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    outline: none;
+    font-family: inherit;
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--navy);
+    font-variant-numeric: tabular-nums;
+  }
+  .ustw-input-wrap input:disabled {
+    color: var(--muted);
+    -webkit-text-fill-color: var(--muted);
+    opacity: 1;
+  }
+  .ustw-input-wrap span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .ustw-field:focus-within { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(15, 118, 110, .14); }
+  .ustw-input-help {
+    margin: 6px 2px 0;
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+  .ustw-fees-hint { display: block; margin-top: 1px; font-size: 10.5px; color: var(--muted); }
+
+  /* 수수료 자동 토글 */
+  .ustw-switch {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--soft);
+    cursor: pointer;
+  }
+  .ustw-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .ustw-switch-ui {
+    position: relative;
+    flex: 0 0 auto;
+    width: 38px;
+    height: 22px;
+    border-radius: 999px;
+    background: #cbd5e1;
+    transition: background .15s ease;
+  }
+  .ustw-switch-ui::after {
+    content: "";
+    position: absolute;
+    top: 3px; left: 3px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform .15s ease;
+  }
+  .ustw-switch input:checked + .ustw-switch-ui { background: var(--teal); }
+  .ustw-switch input:checked + .ustw-switch-ui::after { transform: translateX(16px); }
+  .ustw-switch input:focus-visible + .ustw-switch-ui { outline: 2px solid var(--teal); outline-offset: 2px; }
+  .ustw-switch-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+  .ustw-switch-text b { font-size: 12.5px; color: var(--navy); }
+  .ustw-switch-text small { font-size: 10.5px; color: var(--muted); }
+
+  /* 요약 타일 */
+  .ustw-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+    gap: 8px;
+    margin-top: 11px;
+  }
+  .ustw-stat {
+    min-width: 0;
+    padding: 8px 10px 9px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--soft);
+  }
+  .ustw-stat.is-hero { background: var(--navy); border-color: var(--navy); }
+  .ustw-stat-label { margin: 0; font-size: 11px; font-weight: 600; color: var(--muted); line-height: 1.3; }
+  .ustw-stat.is-hero .ustw-stat-label { color: rgba(255, 255, 255, .72); }
+  .ustw-stat-value {
+    margin: 2px 0 0;
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--navy);
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+  }
+  .ustw-stat.is-hero .ustw-stat-value { color: #fff; }
+  .ustw-stat.is-save .ustw-stat-value { color: var(--teal); }
+  .ustw-stat-sub { margin: 1px 0 0; font-size: 11px; color: var(--muted); line-height: 1.35; }
+  .ustw-stat.is-hero .ustw-stat-sub { color: rgba(255, 255, 255, .78); }
+
+  /* 결과 카드 3장 */
+  .ustw-cards { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 9px; }
+  @media (min-width: 640px) {
+    .ustw-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  .ustw-card {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 10px 12px 11px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+  }
+  .ustw-card.is-now { border-color: #c7d2e3; }
+  .ustw-card.is-sim { border-color: var(--teal); background: var(--teal-bg); }
+  .ustw-card.is-zero { border-color: #f3d9b1; background: #fffaf2; }
+  .ustw-card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+  .ustw-card h2 { margin: 0; font-size: 13px; font-weight: 800; color: var(--navy); line-height: 1.3; }
+  .ustw-badge {
+    flex: 0 0 auto;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    color: #475569;
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .ustw-badge.is-save { background: var(--teal); color: #fff; }
+  .ustw-badge.is-warn { background: var(--amber); color: #fff; }
+  .ustw-badge.is-zero { background: #64748b; color: #fff; }
+  .ustw-rows { margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; }
+  .ustw-rows > div { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; min-width: 0; }
+  .ustw-rows dt { flex: 0 1 auto; min-width: 0; font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+  .ustw-rows dd {
+    flex: 0 0 auto;
+    margin: 0;
+    min-width: 0;
+    max-width: 64%;
+    text-align: right;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--navy);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .ustw-rows > div.is-total {
+    margin-top: 2px;
+    padding-top: 5px;
+    border-top: 1px dashed var(--line);
+  }
+  .ustw-rows > div.is-total dt { color: var(--navy); font-weight: 700; }
+  .ustw-rows > div.is-total dd { font-size: 14px; font-weight: 800; color: var(--red); }
+  .ustw-rows > div.is-good dd { color: var(--teal); font-size: 14px; font-weight: 800; }
+  .ustw-detail {
+    margin: 8px 0 0;
+    padding-top: 6px;
+    border-top: 1px dashed var(--line);
+    font-size: 11px;
+    line-height: 1.5;
+    color: #4b5563;
+  }
+  .ustw-detail b { color: var(--navy); }
+
+  /* 가정·주의 */
+  .ustw-notes {
+    margin: 10px 0 0;
+    padding: 8px 11px 9px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--soft);
+    font-size: 11px;
+    line-height: 1.55;
+    color: #4b5563;
+  }
+  .ustw-notes p { margin: 0; }
+  .ustw-notes p + p { margin-top: 3px; }
+  .ustw-notes b { color: var(--navy); }
+
+  /* 전환 CTA */
+  .ustw-cta {
+    margin-top: 11px;
+    padding: 12px 13px 12px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #0f2942 0%, #163a5f 100%);
+    color: #fff;
+  }
+  .ustw-cta-eyebrow { margin: 0 0 2px; font-size: 10.5px; font-weight: 700; color: #7dd3c7; letter-spacing: .02em; }
+  .ustw-cta-title { margin: 0; font-size: 14.5px; font-weight: 800; line-height: 1.35; }
+  .ustw-cta-desc { margin: 4px 0 9px; font-size: 12px; line-height: 1.45; color: #cbd5e1; }
+  .ustw-cta-btn {
+    display: block;
+    padding: 10px 12px;
+    border-radius: 9px;
+    background: #fff;
+    color: var(--navy);
+    font-size: 13.5px;
+    font-weight: 800;
+    text-align: center;
+    text-decoration: none;
+    line-height: 1.35;
+  }
+  .ustw-cta-btn.is-disabled { opacity: .55; cursor: default; }
+  .ustw-cta-note { margin: 6px 0 0; font-size: 10px; line-height: 1.4; color: #94a3b8; }
+  .ustw-sponsored {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, .18);
+    font-size: 9.5px;
+    font-weight: 700;
+    vertical-align: middle;
+  }
+  .ustw-rel { margin-top: 10px; padding-top: 9px; border-top: 1px solid rgba(255, 255, 255, .18); }
+  .ustw-rel-title { margin: 0 0 4px; font-size: 10.5px; font-weight: 700; color: #7dd3c7; }
+  .ustw-rel ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
+  .ustw-rel a {
+    display: block;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #e2e8f0;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .ustw-foot { margin: 8px 2px 0; font-size: 10.5px; line-height: 1.5; color: #6b7280; }
+  .ustw-foot b { color: var(--navy); }
+</style>
+</head>
+<body>
+<main class="ustw" id="ustw-root">
+  <header class="ustw-head">
+    <p class="ustw-kicker">투자탐험가 · 해외주식 양도소득세 계산기</p>
+    <h1 class="ustw-title">해외주식 양도세 &amp; 손익통산 절세 계산기</h1>
+    <p class="ustw-sub">올해 실현한 차익·손실과 아직 안 판 평가손실을 넣으면, 250만원 기본공제와 22% 세율로 예상 양도세와 “세금 0원”까지 필요한 추가 손절 금액을 바로 계산합니다.</p>
+  </header>
+
+  <section class="ustw-inputs" aria-label="올해 실현 손익 입력">
+    <div class="ustw-field">
+      <label for="ustw-gains">올해 실현 양도차익</label>
+      <div class="ustw-input-wrap">
+        <input id="ustw-gains" type="number" inputmode="numeric" min="0" max="100000000" step="10" value="1500" aria-describedby="ustw-input-help">
+        <span>만원</span>
+      </div>
+    </div>
+    <div class="ustw-field">
+      <label for="ustw-losses">올해 실현 양도손실</label>
+      <div class="ustw-input-wrap">
+        <input id="ustw-losses" type="number" inputmode="numeric" min="0" max="100000000" step="10" value="300" aria-describedby="ustw-input-help">
+        <span>만원</span>
+      </div>
+    </div>
+    <div class="ustw-field">
+      <label for="ustw-evalloss">현재 평가손실 (미실현)</label>
+      <div class="ustw-input-wrap">
+        <input id="ustw-evalloss" type="number" inputmode="numeric" min="0" max="100000000" step="10" value="500" aria-describedby="ustw-input-help">
+        <span>만원</span>
+      </div>
+    </div>
+    <div class="ustw-field">
+      <label for="ustw-fees">필요경비·수수료</label>
+      <div class="ustw-input-wrap">
+        <input id="ustw-fees" type="number" inputmode="decimal" min="0" max="100000000" step="1" value="0" aria-describedby="ustw-input-help">
+        <span>만원</span>
+      </div>
+      <span class="ustw-fees-hint" id="ustw-fees-hint">필요경비 없으면 0 그대로</span>
+    </div>
+  </section>
+  <p class="ustw-input-help" id="ustw-input-help">현재 평가손실 = 아직 팔지 않은, 물려 있는 종목의 평가손실(연말 매도 시 손익통산 시뮬레이션용). 금액은 원화 환산 기준입니다.</p>
+
+  <label class="ustw-switch" for="ustw-autofee">
+    <input id="ustw-autofee" type="checkbox">
+    <span class="ustw-switch-ui" aria-hidden="true"></span>
+    <span class="ustw-switch-text">
+      <b>수수료 자동 입력 (양도차익의 0.5%)</b>
+      <small>미국 주식 온라인 매매수수료 왕복 약 0.5% 가정 — 실제 수수료·환전비용이 있으면 끄고 직접 입력</small>
+    </span>
+  </label>
+
+  <section class="ustw-summary" aria-live="polite" aria-label="핵심 계산 요약">
+    <div class="ustw-stat is-hero">
+      <p class="ustw-stat-label">현재 예상 양도소득세 (22%)</p>
+      <p class="ustw-stat-value" id="ustw-now-tax">-</p>
+      <p class="ustw-stat-sub" id="ustw-now-sub">-</p>
+    </div>
+    <div class="ustw-stat is-save">
+      <p class="ustw-stat-label">평가손실 매도 시 절세액</p>
+      <p class="ustw-stat-value" id="ustw-save-value">-</p>
+      <p class="ustw-stat-sub" id="ustw-save-sub">-</p>
+    </div>
+    <div class="ustw-stat">
+      <p class="ustw-stat-label">세금 0원까지 추가 손절</p>
+      <p class="ustw-stat-value" id="ustw-zero-value">-</p>
+      <p class="ustw-stat-sub" id="ustw-zero-sub">-</p>
+    </div>
+  </section>
+
+  <section class="ustw-cards" aria-live="polite" aria-label="양도세·손익통산 상세 계산">
+    <article class="ustw-card is-now" id="ustw-card-now">
+      <div class="ustw-card-head">
+        <h2>① 현재 기준</h2>
+        <span class="ustw-badge" id="ustw-cur-badge">-</span>
+      </div>
+      <dl class="ustw-rows">
+        <div><dt>실현 손익 (차익−손실−비용)</dt><dd id="ustw-cur-net">-</dd></div>
+        <div><dt>기본공제</dt><dd id="ustw-cur-deduction">-</dd></div>
+        <div><dt>과세표준</dt><dd id="ustw-cur-base">-</dd></div>
+        <div><dt>소득세 (20%)</dt><dd id="ustw-cur-income">-</dd></div>
+        <div><dt>지방소득세 (2%)</dt><dd id="ustw-cur-local">-</dd></div>
+        <div class="is-total"><dt>예상 양도소득세</dt><dd id="ustw-cur-total">-</dd></div>
+      </dl>
+      <p class="ustw-detail" id="ustw-cur-detail">-</p>
+    </article>
+
+    <article class="ustw-card is-sim" id="ustw-card-sim">
+      <div class="ustw-card-head">
+        <h2>② 손익통산 시뮬레이션</h2>
+        <span class="ustw-badge is-save" id="ustw-sim-badge">-</span>
+      </div>
+      <dl class="ustw-rows">
+        <div><dt>평가손실 반영 후 과세표준</dt><dd id="ustw-sim-base">-</dd></div>
+        <div><dt>반영 후 예상 세금</dt><dd id="ustw-sim-tax">-</dd></div>
+        <div class="is-good"><dt>줄어드는 세금 (절세액)</dt><dd id="ustw-sim-save">-</dd></div>
+        <div><dt>세금 0원 달성 여부</dt><dd id="ustw-sim-remaining">-</dd></div>
+      </dl>
+      <p class="ustw-detail" id="ustw-sim-detail">-</p>
+    </article>
+
+    <article class="ustw-card is-zero" id="ustw-card-zero">
+      <div class="ustw-card-head">
+        <h2>③ 세금 0원 플랜</h2>
+        <span class="ustw-badge is-warn" id="ustw-zero-badge">-</span>
+      </div>
+      <dl class="ustw-rows">
+        <div class="is-total"><dt>세금 0원까지 추가 손절</dt><dd id="ustw-zero-loss">-</dd></div>
+        <div><dt>평가손실 반영 후 남은 손절</dt><dd id="ustw-zero-remaining">-</dd></div>
+        <div><dt>손절 1만원당 절세 (22%)</dt><dd id="ustw-zero-per">-</dd></div>
+        <div><dt>연말 매도 마감 (T+2)</dt><dd id="ustw-zero-deadline">-</dd></div>
+      </dl>
+      <p class="ustw-detail" id="ustw-zero-detail">-</p>
+    </article>
+  </section>
+
+  <section class="ustw-notes" id="ustw-notes" aria-label="계산 가정과 주의사항">
+    <p>계산 가정을 불러오는 중입니다.</p>
+  </section>
+
+  <section class="ustw-cta" id="ustw-cta" aria-label="다음 단계">
+    <p class="ustw-cta-eyebrow" id="ustw-cta-eyebrow">다음 단계</p>
+    <p class="ustw-cta-title"><span id="ustw-cta-title-text">관련 글 제목</span><span class="ustw-sponsored" id="ustw-cta-sponsored" hidden>제휴 링크</span></p>
+    <p class="ustw-cta-desc" id="ustw-cta-desc"></p>
+    <a class="ustw-cta-btn" id="ustw-cta-btn" href="#">관련 글 읽기</a>
+    <p class="ustw-cta-note" id="ustw-cta-note" hidden></p>
+    <div class="ustw-rel" id="ustw-rel" hidden>
+      <p class="ustw-rel-title" id="ustw-rel-title">함께 읽기</p>
+      <ul id="ustw-rel-list"></ul>
+    </div>
+  </section>
+
+  <p class="ustw-foot"><b>참고</b> 이 계산기는 공개된 2026년 현행 세법을 단순 적용한 참고용 도구이며, 투자·세무 자문이 아닙니다. 실제 세금은 환율·취득가액·증권사 수수료·다른 양도소득 합산 등 개인 상황에 따라 달라질 수 있으니, 신고 전 국세청 안내와 세무 전문가를 확인하세요.</p>
+</main>
+<script src="config.js"></script>
+<script src="widget.js"></script>
+</body>
+</html>
