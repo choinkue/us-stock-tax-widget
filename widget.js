@@ -1,7 +1,7 @@
 /*
- * 「해외주식 양도소득세 & 손익통산 절세 계산기」 위젯 스크립트
+ * 「해외주식 세금 계산기」 위젯 스크립트 — 4060 초심플 UI (2026-12-21 개편)
  * - 외부 API·라이브러리 의존 없음. 모든 계산은 클라이언트에서 즉시(0ms) 수행.
- * - 계산 핵심(calcAll)은 Node/브라우저 어디서든 쓸 수 있게 UMD로 내보냅니다.
+ * - 계산 핵심(calcAll)은 원래 로직 그대로 유지하고 화면만 쉽고 크게 바꿨습니다.
  * - 설정은 config.js(window.US_STOCK_TAX_CONFIG)에서 읽습니다.
  */
 (function (root, factory) {
@@ -13,7 +13,6 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  /* config.js를 못 읽었을 때 쓰는 안전한 기본값 (config.js와 같은 값 유지) */
   var FALLBACK_ASSUMPTIONS = {
     basicDeductionManwon: 250,
     taxRatePct: 22,
@@ -47,17 +46,15 @@
 
   var FALLBACK_CTA = {
     enabled: true,
-    eyebrow: '다음 단계',
     title: 'SCHD vs 한국판, 2026년 수익 13%p 차이',
-    description: '',
-    buttonText: '관련 글 읽기',
-    url: '',
+    description: '같은 지수를 따라가도 세금·환율 처리가 달라요.',
+    url: 'https://invest-join.tistory.com/entry/schd-vs-korean-dividend-etf',
     openInNewTab: true,
-    sponsored: false,
-    sponsorNote: '',
     linksTitle: '함께 읽기',
     links: []
   };
+
+  var POST_MESSAGE_TYPE = 'us-stock-tax-widget:height';
 
   /* ---------- 유틸 ---------- */
 
@@ -86,22 +83,6 @@
     return out;
   }
 
-  function mergeDefaults(base, extra) {
-    var out = {}, k;
-    for (k in base) {
-      if (Object.prototype.hasOwnProperty.call(base, k)) out[k] = base[k];
-    }
-    if (extra && typeof extra === 'object') {
-      for (k in extra) {
-        if (!Object.prototype.hasOwnProperty.call(extra, k)) continue;
-        if (k === 'autoFee') out[k] = !!extra[k];
-        else if (isNum(extra[k])) out[k] = extra[k];
-        else if (typeof extra[k] === 'string' && extra[k].trim() !== '' && isFinite(Number(extra[k]))) out[k] = Number(extra[k]);
-      }
-    }
-    return out;
-  }
-
   function mergeStrings(base, extra) {
     var out = {}, k;
     for (k in base) {
@@ -115,17 +96,8 @@
     return out;
   }
 
-  /* ---------- 계산 핵심 ---------- */
+  /* ---------- 계산 핵심 (원래 로직 그대로) ---------- */
 
-  /**
-   * @param {Object} input  { gainsManwon, lossesManwon, evalLossManwon, feesManwon, autoFee }
-   *   - gainsManwon: 올해 실현 양도차익(만원, 수익 난 종목 매도 합계)
-   *   - lossesManwon: 올해 실현 양도손실(만원, 이미 손절한 종목 합계)
-   *   - evalLossManwon: 현재 평가손실(만원, 아직 안 판 물린 종목 — 손익통산 시뮬레이션용)
-   *   - feesManwon: 필요경비·수수료(만원)
-   *   - autoFee: true면 필요경비를 양도차익의 autoFeePct%로 자동 추정
-   * @param {Object} assumptions config.js의 assumptions
-   */
   function calcAll(input, assumptions) {
     var A = mergeNums(FALLBACK_ASSUMPTIONS, assumptions);
     input = input || {};
@@ -142,7 +114,6 @@
     var evalLossWon = Math.round(E * 10000);
     var feesWon = autoFee ? Math.round(gainWon * A.autoFeePct / 100) : Math.round(F * 10000);
 
-    /* ① 현재 기준: 과세표준 = max(0, (양도차익 − 양도손실 − 필요경비) − 250만원 기본공제) */
     var netGainWon = gainWon - lossWon - feesWon;
     var baseWon = Math.max(0, netGainWon - deductionWon);
     var taxWon = Math.round(baseWon * A.taxRatePct / 100);
@@ -151,15 +122,13 @@
     var localTaxWon = taxWon - incomeTaxWon;
     var alreadyZero = (taxWon === 0);
 
-    /* ② 손익통산 시뮬레이션: 평가손실 종목을 올해 안에 매도해 실현손실로 반영 */
     var simNetGainWon = gainWon - lossWon - evalLossWon - feesWon;
     var simBaseWon = Math.max(0, simNetGainWon - deductionWon);
     var simTaxWon = Math.round(simBaseWon * A.taxRatePct / 100);
     var savingsWon = taxWon - simTaxWon;
     var reachesZero = (simTaxWon === 0);
-    var excessLossWon = Math.max(0, evalLossWon - baseWon); // 세금 0원 초과분(환급 없음)
+    var excessLossWon = Math.max(0, evalLossWon - baseWon);
 
-    /* ③ 세금 0원 플랜: 추가로 실현해야 할 손절(차익 상계) 금액 = 현재 과세표준 */
     var additionalLossToZeroWon = baseWon;
     var remainingToZeroWon = simBaseWon;
     var savingsPerManwonWon = Math.round(10000 * A.taxRatePct / 100);
@@ -204,7 +173,7 @@
     };
   }
 
-  /* ---------- 화면 렌더링 ---------- */
+  /* ---------- 표시 도구 ---------- */
 
   function fmtWon(v) {
     var n = Math.round(v);
@@ -212,33 +181,32 @@
     return n.toLocaleString('ko-KR') + '원';
   }
 
-  function fmtSignedWon(v) {
-    var n = Math.round(v);
-    if (n === 0) return '0원';
-    var sign = n > 0 ? '+' : '-';
-    return sign + Math.abs(n).toLocaleString('ko-KR') + '원';
-  }
-
   function fmtManwon(won) {
     var m = won / 10000;
     var rounded = Math.round(m * 10) / 10;
     if (rounded === 0) rounded = 0;
-    var text = rounded.toLocaleString('ko-KR', { maximumFractionDigits: 1 });
-    if (rounded < 0) text = '-' + Math.abs(rounded).toLocaleString('ko-KR', { maximumFractionDigits: 1 });
-    return text + '만원';
+    return rounded.toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + '만원';
   }
 
-  function fmtNum(v) {
-    var n = Math.round(v * 100) / 100;
-    return n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+  function fmtShort(won) {
+    var n = Math.round(won);
+    if (n === 0) return '0원';
+    if (n >= 100000000) {
+      var eok = Math.round(n / 1000000) / 100;
+      return eok.toLocaleString('ko-KR', { maximumFractionDigits: 2 }) + '억원';
+    }
+    if (n >= 100000) {
+      var man = Math.round(n / 10000);
+      return man.toLocaleString('ko-KR') + '만원';
+    }
+    return fmtWon(n);
   }
 
   function getConfig() {
     var cfg = (typeof window !== 'undefined' && window.US_STOCK_TAX_CONFIG) ? window.US_STOCK_TAX_CONFIG : {};
     return {
       version: cfg.version || '2026-12-19',
-      asOf: cfg.asOf || '2026년 현행 세법 기준',
-      defaults: mergeDefaults(FALLBACK_DEFAULTS, cfg.defaults),
+      defaults: mergeNums(FALLBACK_DEFAULTS, cfg.defaults),
       assumptions: mergeNums(FALLBACK_ASSUMPTIONS, cfg.assumptions),
       filing: mergeStrings(FALLBACK_FILING, cfg.filing),
       yearEnd: mergeStrings(FALLBACK_YEAREND, cfg.yearEnd),
@@ -261,234 +229,134 @@
     if (el) el.textContent = text;
   }
 
-  function setBadge(id, text, className) {
-    var el = document.getElementById(id);
-    if (!el) return;
-    el.textContent = text;
-    el.className = className;
-  }
+  /* ---------- 화면 렌더링 ---------- */
 
-  function t2Text(yearEnd) {
-    return '미국 주식은 매도 후 T+2 영업일 결제 기준입니다. ' + yearEnd.label + '은 ' +
-      yearEnd.lastSellDate + ' 매도분(' + yearEnd.settleDate + ' 결제)까지 올해 양도분에 들어가고, ' +
-      yearEnd.afterDeadlineDate + ' 매도분은 ' + yearEnd.afterDeadlineSettle + ' 결제돼 내년 양도분으로 넘어갑니다(' +
-      yearEnd.holidayNote + '). 증권사·거래 시장 휴장일을 꼭 확인하세요.';
-  }
-
-  function renderSummary(res) {
+  function paint(res, cfg) {
     var cur = res.current, sim = res.simulation, plan = res.plan, inp = res.input;
     var A = res.assumptions;
 
-    setText('ustw-now-tax', fmtWon(cur.taxWon));
-    setText('ustw-now-sub', cur.alreadyZero
-      ? '과세표준 0만원 · ' + fmtNum(A.basicDeductionManwon) + '만원 공제 이내'
-      : '과세표준 ' + fmtManwon(cur.taxableBaseWon) + ' · 소득세 ' + fmtNum(A.incomeTaxPct) + '% + 지방세 ' + fmtNum(A.localTaxPct) + '%');
+    setText('ustw-tax', fmtWon(cur.taxWon));
 
-    setText('ustw-save-value', sim.savingsWon > 0 ? fmtSignedWon(sim.savingsWon) : '0원');
-    if (inp.evalLossManwon <= 0) {
-      setText('ustw-save-sub', '현재 평가손실을 입력하면 계산');
-    } else if (cur.alreadyZero) {
-      setText('ustw-save-sub', '이미 세금 0원 · 줄일 세금 없음');
-    } else {
-      setText('ustw-save-sub', '세금 ' + fmtWon(cur.taxWon) + ' → ' + fmtWon(sim.taxWon));
-    }
-
-    if (cur.alreadyZero) {
-      setText('ustw-zero-value', '이미 0원');
-      setText('ustw-zero-sub', '추가 손절 불필요');
-    } else {
-      setText('ustw-zero-value', fmtManwon(plan.additionalLossToZeroWon));
-      setText('ustw-zero-sub', '차익 상계용 · 평가손실 반영 후 ' + fmtManwon(plan.remainingToZeroWon) + ' 남음');
-    }
-  }
-
-  function renderCards(res, cfg) {
-    var cur = res.current, sim = res.simulation, plan = res.plan, inp = res.input;
-    var A = res.assumptions;
-
-    /* ① 현재 기준 */
-    setText('ustw-cur-net', fmtManwon(cur.netGainWon));
-    setText('ustw-cur-deduction', '-' + fmtManwon(cur.deductionWon));
-    setText('ustw-cur-base', fmtManwon(cur.taxableBaseWon));
-    setText('ustw-cur-income', fmtWon(cur.incomeTaxWon));
-    setText('ustw-cur-local', fmtWon(cur.localTaxWon));
-    setText('ustw-cur-total', fmtWon(cur.taxWon));
-    setBadge('ustw-cur-badge', cur.alreadyZero ? '세금 0원' : fmtNum(A.taxRatePct) + '% 과세',
-      'ustw-badge' + (cur.alreadyZero ? ' is-zero' : ''));
-
-    var curDetail = '과세표준 = 양도차익 − 양도손실 − 필요경비 − 기본공제 ' + fmtNum(A.basicDeductionManwon) +
-      '만원. 신고·납부 기한: ' + cfg.filing.windowText + ' (' + cfg.filing.placeText + ').';
-    if (cur.alreadyZero) {
-      curDetail = (cur.netGainWon > 0
-        ? '실현 손익이 기본공제 ' + fmtNum(A.basicDeductionManwon) + '만원 이하라 과세표준 0원 — 낼 세금이 없습니다. '
-        : '양도손실·필요경비가 양도차익보다 커서 과세표준 0원 — 낼 세금이 없습니다. ') + curDetail;
-    }
-    setText('ustw-cur-detail', curDetail);
-
-    /* ② 손익통산 시뮬레이션 */
-    setText('ustw-sim-base', fmtManwon(sim.taxableBaseWon));
-    setText('ustw-sim-tax', fmtWon(sim.taxWon));
-    setText('ustw-sim-save', sim.savingsWon > 0 ? fmtSignedWon(sim.savingsWon) : '0원');
-
-    var zeroReachText;
-    if (inp.evalLossManwon <= 0) zeroReachText = '-';
-    else if (sim.reachesZero) zeroReachText = sim.excessLossWon > 0
-      ? '달성 (초과 손실 ' + fmtManwon(sim.excessLossWon) + ')'
-      : '달성';
-    else zeroReachText = '미달 (' + fmtManwon(sim.taxableBaseWon) + ' 남음)';
-    setText('ustw-sim-remaining', zeroReachText);
-
-    if (inp.evalLossManwon <= 0) {
-      setBadge('ustw-sim-badge', '대기', 'ustw-badge');
-    } else if (sim.savingsWon > 0) {
-      setBadge('ustw-sim-badge', '-' + fmtWon(sim.savingsWon), 'ustw-badge is-save');
-    } else {
-      setBadge('ustw-sim-badge', '변화 없음', 'ustw-badge');
-    }
-
-    var simDetail;
-    if (inp.evalLossManwon <= 0) {
-      simDetail = '현재 평가손실(아직 안 판 물린 종목)을 입력하면, 연말 전에 그 종목을 매도해 손익통산했을 때 줄어드는 세금을 바로 보여줍니다.';
-    } else if (cur.alreadyZero) {
-      simDetail = '이미 과세표준이 0만원이라 평가손실을 매도해도 줄일 세금이 없습니다. 손실만 확정되므로 매도는 신중하세요.';
-    } else if (sim.reachesZero && sim.excessLossWon > 0) {
-      simDetail = '평가손실 ' + fmtManwon(inp.evalLossManwon * 10000) + '을 모두 매도하면 세금 0원이 됩니다. 세금을 0원으로 만드는 데 필요한 ' +
-        fmtManwon(plan.additionalLossToZeroWon) + '을 넘는 ' + fmtManwon(sim.excessLossWon) + '은 환급되지 않습니다.';
-    } else if (sim.reachesZero) {
-      simDetail = '평가손실 ' + fmtManwon(inp.evalLossManwon * 10000) + '을 연말 전에 매도하면 과세표준이 0만원이 되어 세금이 ' +
-        fmtWon(sim.savingsWon) + ' 줄고 0원이 됩니다.';
-    } else {
-      simDetail = '평가손실 ' + fmtManwon(inp.evalLossManwon * 10000) + '을 연말 전에 매도해 손익통산하면 과세표준이 ' +
-        fmtManwon(cur.taxableBaseWon - sim.taxableBaseWon) + ' 줄어 세금이 ' + fmtWon(sim.savingsWon) + ' 줄어듭니다.';
-    }
-    simDetail += ' 같은 해 실현된 해외주식 차익과만 통산됩니다.';
-    setText('ustw-sim-detail', simDetail);
-
-    /* ③ 세금 0원 플랜 */
-    setText('ustw-zero-loss', cur.alreadyZero ? '불필요' : fmtManwon(plan.additionalLossToZeroWon));
-    setText('ustw-zero-remaining', cur.alreadyZero ? '0만원' : fmtManwon(plan.remainingToZeroWon));
-    setText('ustw-zero-per', fmtWon(plan.savingsPerManwonWon));
-    setText('ustw-zero-deadline', cfg.yearEnd.lastSellDate);
-    setBadge('ustw-zero-badge', cur.alreadyZero ? '이미 0원' : 'T+' + fmtNum(A.settlingDays) + ' 결제',
-      'ustw-badge ' + (cur.alreadyZero ? 'is-zero' : 'is-warn'));
-
-    var zeroDetail = (cur.alreadyZero ? '현재는 과세표준 0만원이라 추가 손절이 필요 없습니다. ' : '') + t2Text(cfg.yearEnd);
-    setText('ustw-zero-detail', zeroDetail);
-  }
-
-  function updateFeeField(res) {
-    var feeInput = document.getElementById('ustw-fees');
-    var hint = document.getElementById('ustw-fees-hint');
-    if (feeInput) feeInput.disabled = !!res.input.autoFee;
-    if (hint) {
-      if (res.input.autoFee) {
-        hint.textContent = '자동 계산 중: ' + fmtManwon(res.input.feesWon) + ' (양도차익의 ' + fmtNum(res.assumptions.autoFeePct) + '%)';
+    var lineEl = document.getElementById('ustw-line');
+    if (lineEl) {
+      if (cur.alreadyZero) {
+        lineEl.textContent = '낼 세금이 없어요. 번 돈에서 손실을 빼고 250만원을 더 공제했어요.';
       } else {
-        hint.textContent = '필요경비 없으면 0 그대로';
+        lineEl.textContent = '번 돈에서 손실과 250만원 공제를 뺀 금액의 ' + A.taxRatePct + '%예요.';
       }
     }
-  }
 
-  function renderNotes(cfg) {
-    var A = cfg.assumptions;
-    var y = cfg.yearEnd;
-    var el = document.getElementById('ustw-notes');
-    if (!el) return;
-    el.innerHTML =
-      '<p><b>과세 공식</b> 과세표준 = max(0, 양도차익 − 양도손실 − 필요경비 − 기본공제 ' +
-      fmtNum(A.basicDeductionManwon) + '만원) · 세금 = 과세표준 × ' + fmtNum(A.taxRatePct) +
-      '%(소득세 ' + fmtNum(A.incomeTaxPct) + '% + 지방소득세 ' + fmtNum(A.localTaxPct) + '%).</p>' +
-      '<p><b>손익통산</b> 같은 해 실현한 해외주식 차익과 손실은 서로 통산됩니다. 아직 안 판 평가손실은 팔아서 실현해야 통산 대상이 됩니다.</p>' +
-      '<p><b>T+' + fmtNum(A.settlingDays) + ' 결제</b> 미국 주식은 매도 후 T+' + fmtNum(A.settlingDays) + ' 영업일 결제 기준 — ' +
-      y.label + ' 마감은 ' + y.lastSellDate + ' 매도분(' + y.settleDate + ' 결제)까지. ' + y.holidayNote + '.</p>' +
-      '<p><b>수수료 자동</b> 양도차익의 ' + fmtNum(A.autoFeePct) + '% 가정(미국 온라인 매매수수료 왕복 약 ' + fmtNum(A.autoFeePct) +
-      '%). 실제 증권사 수수료·환전비용이 있으면 끄고 직접 입력하세요.</p>' +
-      '<p><b>가정·한계</b> 기본공제 ' + fmtNum(A.basicDeductionManwon) + '만원은 부동산 등 다른 양도소득과 합산해 연 1회 적용됩니다. 과세표준 3억원 초과 구간(27.5%), 금융소득종합과세, 손실 이월공제, 해외주식 외 파생상품은 반영하지 않았습니다. ' +
-      cfg.asOf + ' · 투자·세무 자문이 아닙니다.</p>';
+    setText('ustw-r-gain', fmtManwon(res.input.gainsManwon * 10000));
+    setText('ustw-r-loss', '-' + fmtManwon(res.input.lossesManwon * 10000));
+    setText('ustw-r-ded', '-' + fmtManwon(cur.deductionWon));
+    setText('ustw-r-base', fmtManwon(cur.taxableBaseWon));
+
+    /* 물린 종목을 팔면 아끼는 세금 */
+    if (inp.evalLossManwon <= 0) {
+      setText('ustw-save', '0원');
+      setText('ustw-save-sub', '안 판 물린 종목이 없어요');
+    } else if (cur.alreadyZero) {
+      setText('ustw-save', '0원');
+      setText('ustw-save-sub', '이미 낼 세금이 0원이에요');
+    } else {
+      setText('ustw-save', sim.savingsWon > 0 ? fmtWon(sim.savingsWon) : '0원');
+      setText('ustw-save-sub', '세금 ' + fmtShort(cur.taxWon) + ' → ' + fmtShort(sim.taxWon));
+    }
+
+    /* 세금 0원까지 필요한 손실 */
+    if (cur.alreadyZero) {
+      setText('ustw-zero', '이미 0원');
+      setText('ustw-zero-sub', '더 팔 필요 없어요');
+    } else if (inp.evalLossManwon <= 0) {
+      setText('ustw-zero', fmtManwon(plan.additionalLossToZeroWon));
+      setText('ustw-zero-sub', '추가로 팔아야 할 손실');
+    } else if (plan.remainingToZeroWon <= 0) {
+      setText('ustw-zero', '다 채웠어요');
+      setText('ustw-zero-sub', '물린 종목을 팔면 세금 0원');
+    } else {
+      setText('ustw-zero', fmtManwon(plan.remainingToZeroWon));
+      setText('ustw-zero-sub', '물린 종목을 판 뒤 더 필요한 손실');
+    }
+
+    /* 오늘 할 일 1가지 */
+    var msgEl = document.getElementById('ustw-msg');
+    if (msgEl) {
+      var cls = 'w-msg tip';
+      var txt;
+      if (cur.alreadyZero) {
+        cls = 'w-msg ok';
+        txt = '지금은 낼 세금이 없어요. 250만원 공제 안에 들어서 세금이 0원이에요.';
+      } else if (inp.evalLossManwon > 0 && sim.savingsWon > 0) {
+        txt = '오늘 할 일: 물린 종목을 ' + cfg.yearEnd.lastSellDate + '까지 팔면 세금이 ' + fmtWon(sim.savingsWon) + ' 줄어요.';
+        if (sim.reachesZero && sim.excessLossWon > 0) {
+          txt += ' 세금 0원에 필요한 손실은 ' + fmtManwon(plan.additionalLossToZeroWon) + '이에요.';
+        }
+      } else {
+        txt = '오늘 할 일: ' + cfg.yearEnd.lastSellDate + '까지 파는 것만 올해 세금에 들어가요. 손실 종목이 있으면 그 전에 정리하세요.';
+      }
+      msgEl.className = cls;
+      msgEl.textContent = txt;
+    }
+
+    var noteEl = document.getElementById('ustw-deadline-note');
+    if (noteEl) {
+      noteEl.textContent = '2026년은 ' + cfg.yearEnd.lastSellDate + '까지 팔아야 올해 양도분에 들어가요.';
+    }
   }
 
   function renderCta(cfg) {
     var box = document.getElementById('ustw-cta');
     if (!box) return;
     var c = cfg.cta;
-    if (c.enabled === false) {
-      box.hidden = true;
-      return;
-    }
+    if (c.enabled === false) { box.hidden = true; return; }
     box.hidden = false;
-
-    setText('ustw-cta-eyebrow', c.eyebrow || '');
-    setText('ustw-cta-title-text', c.title || '');
+    setText('ustw-cta-title', c.title || '');
     setText('ustw-cta-desc', c.description || '');
-
-    var btn = document.getElementById('ustw-cta-btn');
-    if (btn) {
-      var url = String(c.url || '').trim();
-      btn.textContent = c.buttonText || '보기';
-      if (url && url !== '#') {
-        btn.href = url;
-        if (c.openInNewTab !== false) btn.target = '_blank'; else btn.removeAttribute('target');
-        btn.rel = 'noopener noreferrer' + (c.sponsored ? ' sponsored' : '');
-        btn.classList.remove('is-disabled');
-        btn.removeAttribute('aria-disabled');
-      } else {
-        btn.removeAttribute('href');
-        btn.removeAttribute('target');
-        btn.setAttribute('aria-disabled', 'true');
-        btn.classList.add('is-disabled');
-      }
-    }
-
-    var sp = document.getElementById('ustw-cta-sponsored');
-    if (sp) sp.hidden = !c.sponsored;
-
-    var note = document.getElementById('ustw-cta-note');
-    if (note) {
-      if (c.sponsored && c.sponsorNote) {
-        note.hidden = false;
-        note.textContent = c.sponsorNote;
-      } else {
-        note.hidden = true;
-        note.textContent = '';
-      }
+    var url = String(c.url || '').trim();
+    if (url && url !== '#') {
+      box.href = url;
+      if (c.openInNewTab !== false) box.target = '_blank'; else box.removeAttribute('target');
+      box.rel = 'noopener noreferrer';
+    } else {
+      box.hidden = true;
     }
   }
 
   function renderLinks(cfg) {
-    var wrap = document.getElementById('ustw-rel');
-    var list = document.getElementById('ustw-rel-list');
-    if (!wrap || !list) return;
+    var list = document.getElementById('ustw-links');
+    if (!list) return;
     var links = (cfg.cta.enabled === false) ? [] : (cfg.cta.links || []);
     list.innerHTML = '';
-    if (!links.length) {
-      wrap.hidden = true;
-      return;
-    }
-    wrap.hidden = false;
-    setText('ustw-rel-title', cfg.cta.linksTitle || '함께 읽기');
     for (var i = 0; i < links.length; i++) {
-      var item = links[i];
-      if (!item || !item.url) continue;
+      if (!links[i] || !links[i].url) continue;
       var li = document.createElement('li');
       var a = document.createElement('a');
-      a.href = item.url;
+      a.href = links[i].url;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
-      a.textContent = item.label || item.url;
+      a.textContent = links[i].label || links[i].url;
       li.appendChild(a);
       list.appendChild(li);
     }
-    if (!list.children.length) wrap.hidden = true;
+    if (!list.children.length) list.hidden = true;
   }
 
   /* ---------- iframe 높이 자동 조절(postMessage) ---------- */
 
+  function contentHeight() {
+    var root = document.getElementById('ustw-root');
+    if (root && typeof root.getBoundingClientRect === 'function') {
+      return Math.max(1, Math.ceil(root.getBoundingClientRect().bottom + (window.scrollY || 0) + 2));
+    }
+    var h = Math.ceil(document.documentElement.scrollHeight);
+    if (document.body && document.body.scrollHeight > h) h = Math.ceil(document.body.scrollHeight);
+    return h;
+  }
+
   function postHeight() {
     if (typeof window === 'undefined' || !window.parent || window.parent === window) return;
     try {
-      var h = Math.ceil(document.documentElement.scrollHeight);
-      if (document.body && document.body.scrollHeight > h) h = Math.ceil(document.body.scrollHeight);
-      window.parent.postMessage({ type: 'us-stock-tax-widget:height', height: h }, '*');
+      window.parent.postMessage({ type: POST_MESSAGE_TYPE, height: contentHeight() }, '*');
     } catch (e) { /* ignore */ }
   }
 
@@ -496,31 +364,40 @@
 
   var state = { cfg: null, lastResult: null, bound: false };
 
+  function numVal(id) {
+    var el = document.getElementById(id);
+    if (!el) return 0;
+    var n = Number(el.value);
+    if (!isFinite(n) || n < 0) return 0;
+    return Math.min(n, 100000000);
+  }
+
   function readInputs() {
-    var gainsEl = document.getElementById('ustw-gains');
-    var lossesEl = document.getElementById('ustw-losses');
-    var evalEl = document.getElementById('ustw-evalloss');
-    var feesEl = document.getElementById('ustw-fees');
-    var autoEl = document.getElementById('ustw-autofee');
-    var num = function (el) { return el && el.value !== '' ? el.value : 0; };
     return {
-      gainsManwon: num(gainsEl),
-      lossesManwon: num(lossesEl),
-      evalLossManwon: num(evalEl),
-      feesManwon: num(feesEl),
-      autoFee: !!(autoEl && autoEl.checked)
+      gainsManwon: numVal('ustw-gains'),
+      lossesManwon: numVal('ustw-losses'),
+      evalLossManwon: numVal('ustw-evalloss'),
+      feesManwon: 0,
+      autoFee: false
     };
   }
 
-  function render() {
-    // 매 렌더마다 config.js 값을 다시 읽어, 런타임 설정 변경(CTA 교체 등)도 바로 반영
+  function syncChips() {
+    var chips = document.querySelectorAll('[data-target]');
+    for (var i = 0; i < chips.length; i++) {
+      var target = chips[i].getAttribute('data-target');
+      var el = document.getElementById(target);
+      var on = el && String(Number(el.value)) === chips[i].getAttribute('data-val');
+      chips[i].classList.toggle('is-on', !!on);
+    }
+  }
+
+  function renderDom() {
     state.cfg = getConfig();
     var res = calcAll(readInputs(), state.cfg.assumptions);
     state.lastResult = res;
-    updateFeeField(res);
-    renderSummary(res);
-    renderCards(res, state.cfg);
-    renderNotes(state.cfg);
+    syncChips();
+    paint(res, state.cfg);
     renderCta(state.cfg);
     renderLinks(state.cfg);
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(postHeight);
@@ -530,39 +407,38 @@
 
   function applyDefaults() {
     var d = state.cfg.defaults;
-    var map = {
-      'ustw-gains': d.gainsManwon,
-      'ustw-losses': d.lossesManwon,
-      'ustw-evalloss': d.evalLossManwon,
-      'ustw-fees': d.feesManwon
-    };
+    var map = { 'ustw-gains': d.gainsManwon, 'ustw-losses': d.lossesManwon, 'ustw-evalloss': d.evalLossManwon };
     for (var id in map) {
       if (Object.prototype.hasOwnProperty.call(map, id)) {
         var el = document.getElementById(id);
         if (el) el.value = map[id];
       }
     }
-    var autoEl = document.getElementById('ustw-autofee');
-    if (autoEl) autoEl.checked = !!d.autoFee;
   }
 
   function bind() {
     if (state.bound) return;
     state.bound = true;
 
-    var ids = ['ustw-gains', 'ustw-losses', 'ustw-evalloss', 'ustw-fees'];
+    var ids = ['ustw-gains', 'ustw-losses', 'ustw-evalloss'];
     for (var i = 0; i < ids.length; i++) {
       var el = document.getElementById(ids[i]);
       if (el) {
-        el.addEventListener('input', render);
-        el.addEventListener('change', render);
+        el.addEventListener('input', renderDom);
+        el.addEventListener('change', renderDom);
       }
     }
-    var autoEl = document.getElementById('ustw-autofee');
-    if (autoEl) {
-      autoEl.addEventListener('change', render);
-      autoEl.addEventListener('input', render);
+
+    var chips = document.querySelectorAll('[data-target]');
+    for (var c = 0; c < chips.length; c++) {
+      chips[c].addEventListener('click', function () {
+        var target = this.getAttribute('data-target');
+        var el = document.getElementById(target);
+        if (el) el.value = this.getAttribute('data-val');
+        renderDom();
+      });
     }
+
     if (typeof window !== 'undefined') {
       window.addEventListener('resize', postHeight);
       window.addEventListener('load', postHeight);
@@ -570,8 +446,7 @@
     if (typeof ResizeObserver === 'function') {
       try {
         var root = document.getElementById('ustw-root') || document.body;
-        var ro = new ResizeObserver(function () { postHeight(); });
-        ro.observe(root);
+        new ResizeObserver(function () { postHeight(); }).observe(root);
       } catch (e) { /* ignore */ }
     }
   }
@@ -582,7 +457,7 @@
     if (!document.getElementById('ustw-root')) return null;
     applyDefaults();
     bind();
-    return render();
+    return renderDom();
   }
 
   if (typeof document !== 'undefined') {
@@ -596,8 +471,9 @@
   return {
     calcAll: calcAll,
     init: init,
-    render: render,
+    render: renderDom,
     getLastResult: function () { return state.lastResult; },
+    POST_MESSAGE_TYPE: POST_MESSAGE_TYPE,
     FALLBACK_ASSUMPTIONS: FALLBACK_ASSUMPTIONS,
     FALLBACK_DEFAULTS: FALLBACK_DEFAULTS
   };
