@@ -202,6 +202,16 @@
     return fmtWon(n);
   }
 
+  function fmtShortWon(won) {
+    var n = Math.round(won);
+    if (n >= 100000000) return fmtShort(n);
+    if (n >= 10000) {
+      var m = Math.round(n / 1000) / 10;
+      return m.toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + '만원';
+    }
+    return fmtWon(n);
+  }
+
   function getConfig() {
     var cfg = (typeof window !== 'undefined' && window.US_STOCK_TAX_CONFIG) ? window.US_STOCK_TAX_CONFIG : {};
     return {
@@ -259,7 +269,7 @@
       setText('ustw-save', '0원');
       setText('ustw-save-sub', '이미 낼 세금이 0원이에요');
     } else {
-      setText('ustw-save', sim.savingsWon > 0 ? fmtWon(sim.savingsWon) : '0원');
+      setText('ustw-save', sim.savingsWon > 0 ? fmtShortWon(sim.savingsWon) : '0원');
       setText('ustw-save-sub', '세금 ' + fmtShort(cur.taxWon) + ' → ' + fmtShort(sim.taxWon));
     }
 
