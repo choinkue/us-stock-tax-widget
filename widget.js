@@ -239,6 +239,70 @@
     if (el) el.textContent = text;
   }
 
+  /* ---------- 저장·복사 도우미 (이 브라우저에만 저장) ---------- */
+
+  var SAVE_KEY = 'calc-hub:v1:us-stock-tax';
+  var EXAMPLES = {
+    'us-1500': { gains: 1500, losses: 300, evalloss: 500 },
+    'us-1000-noloss': { gains: 1000, losses: 0, evalloss: 0 },
+    'us-3000-bigloss': { gains: 3000, losses: 0, evalloss: 1500 }
+  };
+
+  function saveState() {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        gains: numVal('ustw-gains'),
+        losses: numVal('ustw-losses'),
+        evalloss: numVal('ustw-evalloss')
+      }));
+    } catch (e) { /* ignore */ }
+  }
+
+  function loadState() {
+    try {
+      var raw = localStorage.getItem(SAVE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+
+  function clearState() {
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
+  }
+
+  function fallbackCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch (e) { return false; }
+  }
+
+  function copyText(text) {
+    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }).catch(function () { return fallbackCopy(text); });
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+
+  function buildSummary(res, cfg) {
+    var cur = res.current, sim = res.simulation, inp = res.input;
+    var line2;
+    if (cur.alreadyZero) line2 = '낼 세금이 0원이에요. 250만원 공제 안에 들어서 더 팔 필요 없어요.';
+    else line2 = '물린 종목 ' + fmtManwon(inp.evalLossManwon * 10000) + '을 팔면 세금 ' + fmtWon(sim.taxWon) + ' (' + fmtWon(sim.savingsWon) + ' 절약)';
+    return [
+      '올해 해외주식: 번 돈 ' + fmtManwon(inp.gainsManwon * 10000) + ' · 판 손실 ' + fmtManwon(inp.lossesManwon * 10000) + ' → 세금 ' + fmtWon(cur.taxWon),
+      line2,
+      '연말 매도 마감 ' + cfg.yearEnd.lastSellDate + ' · 참고용 계산기 허브'
+    ].join('\n');
+  }
+
   /* ---------- 화면 렌더링 ---------- */
 
   function paint(res, cfg) {
@@ -288,23 +352,29 @@
       setText('ustw-zero-sub', '물린 종목을 판 뒤 더 필요한 손실');
     }
 
-    /* 오늘 할 일 1가지 */
+    /* 비교 막대 — 지금 세금 vs 손익통산 후 세금 */
+    var maxTax = Math.max(cur.taxWon, sim.taxWon, 1);
+    var nowBar = document.getElementById('ustw-bar-now');
+    var afterBar = document.getElementById('ustw-bar-after');
+    if (nowBar) nowBar.style.width = (cur.taxWon > 0 ? Math.max(2, (cur.taxWon / maxTax) * 100) : 0).toFixed(1) + '%';
+    if (afterBar) afterBar.style.width = (sim.taxWon > 0 ? Math.max(2, (sim.taxWon / maxTax) * 100) : 0).toFixed(1) + '%';
+    setText('ustw-bar-now-val', fmtWon(cur.taxWon));
+    setText('ustw-bar-after-val', fmtWon(sim.taxWon));
+
+    /* 그래서 지금 뭐 하면 되나요? */
     var msgEl = document.getElementById('ustw-msg');
     if (msgEl) {
-      var cls = 'w-msg tip';
       var txt;
       if (cur.alreadyZero) {
-        cls = 'w-msg ok';
-        txt = '지금은 낼 세금이 없어요. 250만원 공제 안에 들어서 세금이 0원이에요.';
+        txt = '지금은 낼 세금이 없어요. 250만원 공제 안에 들어서 세금이 0원이에요. 내년 5월 신고 기간만 챙기세요.';
       } else if (inp.evalLossManwon > 0 && sim.savingsWon > 0) {
-        txt = '오늘 할 일: 물린 종목을 ' + cfg.yearEnd.lastSellDate + '까지 팔면 세금이 ' + fmtWon(sim.savingsWon) + ' 줄어요.';
+        txt = '물린 종목을 ' + cfg.yearEnd.lastSellDate + '까지 팔면 세금이 ' + fmtWon(sim.savingsWon) + ' 줄어요.';
         if (sim.reachesZero && sim.excessLossWon > 0) {
           txt += ' 세금 0원에 필요한 손실은 ' + fmtManwon(plan.additionalLossToZeroWon) + '이에요.';
         }
       } else {
-        txt = '오늘 할 일: ' + cfg.yearEnd.lastSellDate + '까지 파는 것만 올해 세금에 들어가요. 손실 종목이 있으면 그 전에 정리하세요.';
+        txt = cfg.yearEnd.lastSellDate + '까지 파는 것만 올해 세금에 들어가요. 손실 종목이 있으면 그 전에 정리하세요.';
       }
-      msgEl.className = cls;
       msgEl.textContent = txt;
     }
 
@@ -392,6 +462,13 @@
     };
   }
 
+  function syncSliders() {
+    var g = document.getElementById('ustw-gains-slider');
+    var e = document.getElementById('ustw-evalloss-slider');
+    if (g) g.value = String(Math.max(0, Math.min(5000, numVal('ustw-gains'))));
+    if (e) e.value = String(Math.max(0, Math.min(3000, numVal('ustw-evalloss'))));
+  }
+
   function syncChips() {
     var chips = document.querySelectorAll('[data-target]');
     for (var i = 0; i < chips.length; i++) {
@@ -400,16 +477,25 @@
       var on = el && String(Number(el.value)) === chips[i].getAttribute('data-val');
       chips[i].classList.toggle('is-on', !!on);
     }
+    var echips = document.querySelectorAll('[data-example]');
+    for (var e = 0; e < echips.length; e++) {
+      var ex = EXAMPLES[echips[e].getAttribute('data-example')];
+      var isOn = !!ex && String(ex.gains) === String(numVal('ustw-gains')) && String(ex.losses) === String(numVal('ustw-losses')) && String(ex.evalloss) === String(numVal('ustw-evalloss'));
+      echips[e].classList.toggle('is-on', isOn);
+      echips[e].setAttribute('aria-pressed', String(isOn));
+    }
   }
 
   function renderDom() {
     state.cfg = getConfig();
     var res = calcAll(readInputs(), state.cfg.assumptions);
     state.lastResult = res;
+    syncSliders();
     syncChips();
     paint(res, state.cfg);
     renderCta(state.cfg);
     renderLinks(state.cfg);
+    saveState();
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(postHeight);
     else postHeight();
     return res;
@@ -426,6 +512,39 @@
     }
   }
 
+  function applyState(st) {
+    if (!st) return;
+    var map = { 'ustw-gains': st.gains, 'ustw-losses': st.losses, 'ustw-evalloss': st.evalloss };
+    for (var id in map) {
+      if (Object.prototype.hasOwnProperty.call(map, id) && map[id] !== undefined && isFinite(Number(map[id]))) {
+        var el = document.getElementById(id);
+        if (el) el.value = map[id];
+      }
+    }
+  }
+
+  function applyExample(id) {
+    var ex = EXAMPLES[id];
+    if (!ex) return;
+    applyState(ex);
+    renderDom();
+  }
+
+  function reset() {
+    applyDefaults();
+    clearState();
+    var rb = document.getElementById('ustw-restored');
+    if (rb) rb.hidden = true;
+    renderDom();
+  }
+
+  function setBtnText(btn, text) {
+    if (!btn) return;
+    if (!btn.getAttribute('data-label')) btn.setAttribute('data-label', btn.textContent);
+    btn.textContent = text;
+    setTimeout(function () { btn.textContent = btn.getAttribute('data-label'); }, 1800);
+  }
+
   function bind() {
     if (state.bound) return;
     state.bound = true;
@@ -439,15 +558,68 @@
       }
     }
 
+    var gs = document.getElementById('ustw-gains-slider');
+    if (gs) gs.addEventListener('input', function () {
+      var el = document.getElementById('ustw-gains');
+      if (el) el.value = gs.value;
+      renderDom();
+    });
+    var es = document.getElementById('ustw-evalloss-slider');
+    if (es) es.addEventListener('input', function () {
+      var el = document.getElementById('ustw-evalloss');
+      if (el) el.value = es.value;
+      renderDom();
+    });
+
+    var addBtns = document.querySelectorAll('[data-add-for]');
+    for (var a = 0; a < addBtns.length; a++) {
+      addBtns[a].addEventListener('click', function () {
+        var el = document.getElementById(this.getAttribute('data-add-for'));
+        if (!el) return;
+        var cur = Number(el.value);
+        if (!isFinite(cur)) cur = 0;
+        el.value = String(Math.min(1000000, cur + Number(this.getAttribute('data-add'))));
+        renderDom();
+      });
+    }
+    var resetBtns = document.querySelectorAll('[data-reset-for]');
+    for (var r = 0; r < resetBtns.length; r++) {
+      resetBtns[r].addEventListener('click', function () {
+        var el = document.getElementById(this.getAttribute('data-reset-for'));
+        if (el) el.value = '0';
+        renderDom();
+      });
+    }
+
     var chips = document.querySelectorAll('[data-target]');
     for (var c = 0; c < chips.length; c++) {
       chips[c].addEventListener('click', function () {
-        var target = this.getAttribute('data-target');
-        var el = document.getElementById(target);
+        var el = document.getElementById(this.getAttribute('data-target'));
         if (el) el.value = this.getAttribute('data-val');
         renderDom();
       });
     }
+    var echips = document.querySelectorAll('[data-example]');
+    for (var e = 0; e < echips.length; e++) {
+      echips[e].addEventListener('click', function () { applyExample(this.getAttribute('data-example')); });
+    }
+
+    var copyBtn = document.getElementById('ustw-copy');
+    if (copyBtn) copyBtn.addEventListener('click', function () {
+      if (!state.lastResult) return;
+      var msg = document.getElementById('ustw-copy-msg');
+      copyText(buildSummary(state.lastResult, state.cfg)).then(function (ok) {
+        if (msg) msg.textContent = ok ? '요약을 복사했어요. 카톡·문자에 붙여 넣어 보세요.' : '복사가 잘 안 됐어요. 한 번 더 눌러 주세요.';
+        setBtnText(copyBtn, ok ? '복사됐어요 ✓' : '다시 눌러 주세요');
+      });
+    });
+    var resetBtn = document.getElementById('ustw-reset');
+    if (resetBtn) resetBtn.addEventListener('click', reset);
+
+    window.addEventListener('message', function (e) {
+      var data = e.data;
+      if (data && data.type === 'calc-hub:example' && data.widget === 'us-stock-tax') applyExample(data.example);
+    });
 
     if (typeof window !== 'undefined') {
       window.addEventListener('resize', postHeight);
@@ -466,6 +638,12 @@
     state.cfg = getConfig();
     if (!document.getElementById('ustw-root')) return null;
     applyDefaults();
+    var saved = loadState();
+    if (saved) {
+      applyState(saved);
+      var rb = document.getElementById('ustw-restored');
+      if (rb) { rb.hidden = false; setTimeout(function () { rb.hidden = true; }, 7000); }
+    }
     bind();
     return renderDom();
   }
