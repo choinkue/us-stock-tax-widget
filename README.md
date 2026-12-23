@@ -155,3 +155,8 @@ RESULT: 192/192 PASS · ALL PASS
 - 단순 계산용 추정치입니다. **과세표준 3억원 초과 구간(27.5%)**, 부동산 등 다른 양도소득과의 기본공제 합산, 금융소득종합과세, 손실 이월공제, 해외주식 외 파생상품·채권·가상자산, 매매 시점 환율 환산은 반영하지 않았습니다.
 - 해외주식 양도소득세·T+2 결제 기준은 2026년 세법·시장 휴장일 기준이며, 제도·휴장일이 바뀌면 `config.js` 수정 후 `test_widget.py`를 다시 실행하세요.
 - 투자·세무 자문이 아닙니다.
+
+## 📌 투자탐험가 실측 DB·해설
+
+- [해외거래소 출금 차단 47곳, 내 거래소는 몇 겹?](https://invest-join.tistory.com/entry/overseas-exchange-block-layers-2026)
+- [SCHD vs 한국판, 2026년 수익 13%p 차이](https://invest-join.tistory.com/entry/schd-vs-korean-dividend-etf)
