@@ -423,6 +423,20 @@
 
   /* ---------- iframe 높이 자동 조절(postMessage) ---------- */
 
+  var ALLOWED_ORIGINS = ['https://choinkue.github.io', 'https://invest-join.tistory.com'];
+  if (typeof window !== 'undefined' && window.location && /^https?:\/\//.test(window.location.origin) &&
+      ALLOWED_ORIGINS.indexOf(window.location.origin) === -1) {
+    ALLOWED_ORIGINS.push(window.location.origin); // 로컬·동일 출처 테스트 허용
+  }
+
+  function targetOrigin() {
+    var ref = /^https?:\/\/[^\/?#]+/i.exec((typeof document !== 'undefined' && document.referrer) || '');
+    if (ref && ALLOWED_ORIGINS.indexOf(ref[0]) !== -1) return ref[0];
+    var own = window.location && window.location.origin;
+    if (ALLOWED_ORIGINS.indexOf(own) !== -1) return own;
+    return 'https://choinkue.github.io';
+  }
+
   function contentHeight() {
     var root = document.getElementById('ustw-root');
     if (root && typeof root.getBoundingClientRect === 'function') {
@@ -436,7 +450,7 @@
   function postHeight() {
     if (typeof window === 'undefined' || !window.parent || window.parent === window) return;
     try {
-      window.parent.postMessage({ type: POST_MESSAGE_TYPE, height: contentHeight() }, '*');
+      window.parent.postMessage({ type: POST_MESSAGE_TYPE, height: contentHeight() }, targetOrigin());
     } catch (e) { /* ignore */ }
   }
 
@@ -617,6 +631,7 @@
     if (resetBtn) resetBtn.addEventListener('click', reset);
 
     window.addEventListener('message', function (e) {
+      if (ALLOWED_ORIGINS.indexOf(e.origin) === -1) return;
       var data = e.data;
       if (data && data.type === 'calc-hub:example' && data.widget === 'us-stock-tax') applyExample(data.example);
     });
