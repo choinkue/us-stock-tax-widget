@@ -423,7 +423,7 @@
 
   /* ---------- iframe 높이 자동 조절(postMessage) ---------- */
 
-  var ALLOWED_ORIGINS = ['https://choinkue.github.io'];
+  var ALLOWED_ORIGINS = ['https://choinkue.github.io', 'https://invest-join.tistory.com'];
   if (typeof window !== 'undefined' && window.location && /^https?:\/\//.test(window.location.origin) &&
       ALLOWED_ORIGINS.indexOf(window.location.origin) === -1) {
     ALLOWED_ORIGINS.push(window.location.origin); // 로컬·동일 출처 테스트 허용
